@@ -20,6 +20,11 @@ const frameModules = import.meta.glob('../videoframes/*.{png,jpg,jpeg,webp}', {
   query: '?url',
   import: 'default',
 })
+const mobileFrameModules = import.meta.glob('../videoframes/mobile/*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
 
 function naturalFrameName(path) {
   const name = path.split('/').pop() || ''
@@ -31,9 +36,14 @@ function getIntroProtractorRadius(width, height) {
   return Math.hypot(width / 2, height - 16) + 32
 }
 
-const frames = Object.entries(frameModules)
-  .sort(([a], [b]) => naturalFrameName(a) - naturalFrameName(b))
-  .map(([, url]) => url)
+function getFrameUrls(modules) {
+  return Object.entries(modules)
+    .sort(([a], [b]) => naturalFrameName(a) - naturalFrameName(b))
+    .map(([, url]) => url)
+}
+
+const frames = getFrameUrls(frameModules)
+const mobileFrames = getFrameUrls(mobileFrameModules)
 
 const scenes = [
   {
@@ -105,7 +115,10 @@ function CinematicExperience() {
   useEffect(() => {
     const canvas = canvasRef.current
     const context = canvas.getContext('2d')
-    const images = []
+    const isMobile = window.matchMedia('(max-width: 900px)').matches
+    const activeFrames = isMobile ? mobileFrames : frames
+    const images = new Array(activeFrames.length)
+    const failedFrames = new Set()
     let frameIndex = 0
     let animationId = 0
     let lastFrameTime = 0
@@ -168,6 +181,40 @@ function CinematicExperience() {
       context.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight)
     }
 
+    const loadFrame = (index) => {
+      if (images[index] || failedFrames.has(index)) return
+
+      const image = new Image()
+      images[index] = image
+      image.onload = () => {
+        if (images[index] === image && index === frameIndex) draw(index)
+      }
+      image.onerror = () => {
+        failedFrames.add(index)
+        images[index] = undefined
+        console.error(`Unable to load hero frame: ${activeFrames[index]}`)
+      }
+      image.src = activeFrames[index]
+    }
+
+    const prefetchMobileFrames = () => {
+      const retainedFrames = new Set([frameIndex])
+      loadFrame(frameIndex)
+      for (let offset = 1; offset <= 2; offset += 1) {
+        const index = (frameIndex + offset) % activeFrames.length
+        retainedFrames.add(index)
+        loadFrame(index)
+      }
+
+      images.forEach((image, index) => {
+        if (!image || retainedFrames.has(index)) return
+        image.onload = null
+        image.onerror = null
+        image.src = ''
+        images[index] = undefined
+      })
+    }
+
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       canvas.width = Math.round(canvas.clientWidth * dpr)
@@ -177,21 +224,33 @@ function CinematicExperience() {
       draw()
     }
 
-    frames.forEach((src, index) => {
-      const image = new Image()
-      image.onload = () => {
-        if (index === 0) draw(0)
-      }
-      image.src = src
-      images[index] = image
-    })
+    if (isMobile) {
+      prefetchMobileFrames()
+    } else {
+      activeFrames.forEach((src, index) => {
+        const image = new Image()
+        image.onload = () => {
+          if (index === 0) draw(0)
+        }
+        image.onerror = () => console.error(`Unable to load hero frame: ${src}`)
+        image.src = src
+        images[index] = image
+      })
+    }
 
     const animate = (time) => {
       if (stopped) return
       if (time - lastFrameTime >= frameInterval) {
-        draw()
-        frameIndex = (frameIndex + 1) % frames.length
-        lastFrameTime = time
+        const nextFrame = (frameIndex + 1) % activeFrames.length
+        const nextImageReady = images[nextFrame]?.complete
+        if (!isMobile || nextImageReady || failedFrames.has(nextFrame)) {
+          frameIndex = nextFrame
+          draw()
+          lastFrameTime = time
+          if (isMobile) prefetchMobileFrames()
+        } else {
+          loadFrame(nextFrame)
+        }
       }
       animationId = window.requestAnimationFrame(animate)
     }
