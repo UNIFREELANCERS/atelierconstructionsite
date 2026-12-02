@@ -474,6 +474,19 @@ function ProjectCaption({ project, compact = false }) {
   )
 }
 
+function handleContactSubmit(event) {
+  event.preventDefault()
+
+  const formData = new FormData(event.currentTarget)
+  const name = formData.get('name')
+  const email = formData.get('email')
+  const message = formData.get('message')
+  const body = `Name: ${name}\nEmail: ${email}\n\nProject details:\n${message}`
+  const subject = `Project inquiry from ${name}`
+
+  window.location.href = `mailto:hello@atelier.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
 function App() {
   const contentRef = useRef(null)
 
@@ -647,11 +660,24 @@ function App() {
               <h2 id="footer-title">LET’S MAKE<br /><span>IT REMARKABLE.</span></h2>
             </div>
             <div className="site-footer-contact" data-motion="rise">
-              <p>Have a vision in mind? Tell us what you’re planning. We’d love to hear about it.</p>
-              <a className="site-footer-email" href="mailto:hello@atelier.com">
-                <span>Start a conversation</span><b aria-hidden="true">↗</b>
-              </a>
-              <a className="site-footer-address" href="mailto:hello@atelier.com">hello@atelier.com</a>
+              <form className="site-contact-form" onSubmit={handleContactSubmit}>
+                <label>
+                  Your name
+                  <input name="name" type="text" autoComplete="name" required />
+                </label>
+                <label>
+                  Email address
+                  <input name="email" type="email" autoComplete="email" required />
+                </label>
+                <label>
+                  Tell us about your project
+                  <textarea name="message" rows="4" required />
+                </label>
+                <button className="site-contact-submit" type="submit">
+                  <span>Send your inquiry</span><b aria-hidden="true">↗</b>
+                </button>
+                <p className="site-contact-note">Submitting opens your email app with your message ready to send.</p>
+              </form>
             </div>
           </div>
 
